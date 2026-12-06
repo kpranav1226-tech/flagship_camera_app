@@ -3,6 +3,8 @@ package com.clearshot.ai.processing
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.clearshot.ai.camera.CameraMode
+import com.clearshot.ai.camera.ZeissBokehStyle
+import com.clearshot.ai.camera.ZeissColorStyle
 import com.clearshot.ai.processing.analysis.ImageQualityAnalyzer
 import com.clearshot.ai.processing.analysis.QualityAnalysisResult
 import com.clearshot.ai.processing.color.TrueColorEngine
@@ -76,6 +78,11 @@ class EnhancementPipeline(
         panOffsetX: Float = 0f,
         panOffsetY: Float = 0f,
         activeCameraId: String = "0",
+        colorStyle: ZeissColorStyle = ZeissColorStyle.ZEISS_NATURAL,
+        isZeissTStarEnabled: Boolean = true,
+        zeissBokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR,
+        portraitBlurStrength: Float = 0.75f,
+        targetKelvin: Int? = null,
         onProgress: (progress: Float, message: String) -> Unit = { _, _ -> }
     ): Result<PipelineResult> = executeMultiFrame(
         inputFiles = listOf(inputFile),
@@ -90,6 +97,11 @@ class EnhancementPipeline(
         panOffsetX = panOffsetX,
         panOffsetY = panOffsetY,
         activeCameraId = activeCameraId,
+        colorStyle = colorStyle,
+        isZeissTStarEnabled = isZeissTStarEnabled,
+        zeissBokehStyle = zeissBokehStyle,
+        portraitBlurStrength = portraitBlurStrength,
+        targetKelvin = targetKelvin,
         onProgress = onProgress
     )
 
@@ -109,6 +121,11 @@ class EnhancementPipeline(
         panOffsetX: Float = 0f,
         panOffsetY: Float = 0f,
         activeCameraId: String = "0",
+        colorStyle: ZeissColorStyle = ZeissColorStyle.ZEISS_NATURAL,
+        isZeissTStarEnabled: Boolean = true,
+        zeissBokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR,
+        portraitBlurStrength: Float = 0.75f,
+        targetKelvin: Int? = null,
         onProgress: (progress: Float, message: String) -> Unit = { _, _ -> }
     ): Result<PipelineResult> = withContext(Dispatchers.Default) {
         val startTime = System.currentTimeMillis()
@@ -191,10 +208,17 @@ class EnhancementPipeline(
             val origHeight = currentMat.rows()
             Log.i(TAG, "Working frame: ${origWidth}x${origHeight} px across ${inputFiles.size} frame(s), mode: ${cameraMode.name}")
 
-            // 1. True Color Engine: Calibrate white balance, neutralize tints, protect human skin tones & match lens profiles
-            onProgress(0.20f, "Calibrating true colors & protecting skin tones...")
+            // 1. True Color Engine: Calibrate white balance, neutralize tints, protect human skin tones & apply ZEISS optics
+            onProgress(0.20f, "Calibrating ${colorStyle.label} color & skin tones...")
             val calibratedMat = Mat()
-            val colorDiag = trueColorEngine.process(currentMat, calibratedMat, activeCameraId)
+            val colorDiag = trueColorEngine.process(
+                srcBgr = currentMat,
+                dstBgr = calibratedMat,
+                activeCameraId = activeCameraId,
+                colorStyle = colorStyle,
+                isZeissTStarEnabled = isZeissTStarEnabled,
+                targetKelvin = targetKelvin
+            )
             currentMat.release()
             currentMat = calibratedMat
 
@@ -236,9 +260,14 @@ class EnhancementPipeline(
             // 3. Mode-Specific Computational Photography Engine
             when (cameraMode) {
                 CameraMode.PORTRAIT -> {
-                    onProgress(0.50f, "Simulating optical disc bokeh & fine hair edge matting...")
+                    onProgress(0.50f, "Simulating ZEISS ${zeissBokehStyle.label} bokeh & fine hair matting...")
                     val portraitMat = Mat()
-                    portraitBokehProcessor.process(currentMat, portraitMat, blurStrength = 0.75f)
+                    portraitBokehProcessor.process(
+                        srcBgr = currentMat,
+                        dstBgr = portraitMat,
+                        blurStrength = portraitBlurStrength,
+                        bokehStyle = zeissBokehStyle
+                    )
                     currentMat.release()
                     currentMat = portraitMat
 

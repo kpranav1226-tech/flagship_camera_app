@@ -1,6 +1,7 @@
 package com.clearshot.ai.processing.modes
 
 import android.util.Log
+import com.clearshot.ai.camera.ZeissBokehStyle
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -35,7 +36,8 @@ class PortraitBokehProcessor {
     fun process(
         srcBgr: Mat,
         dstBgr: Mat,
-        blurStrength: Float = 0.75f
+        blurStrength: Float = 0.75f,
+        bokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR
     ) {
         val width = srcBgr.cols()
         val height = srcBgr.rows()
@@ -176,25 +178,26 @@ class PortraitBokehProcessor {
         Core.subtract(ones, alpha3C, invAlpha3C)
         ones.release()
 
-        // --- Step 4: Optical Disc Defocus Blur (Circle of Confusion) ---
-        // Circular lens aperture blur scaled by blurStrength parameter
-        val baseRadius = (max(width, height) / 85.0 * blurStrength).coerceIn(4.0, 38.0)
-        val kSize = (baseRadius.toInt() * 2 + 1)
-        val circularKernel = Imgproc.getStructuringElement(
-            Imgproc.MORPH_ELLIPSE,
-            Size(kSize.toDouble(), kSize.toDouble())
-        )
-        // Normalize kernel for convolution
-        val circFloat = Mat()
-        circularKernel.convertTo(circFloat, CvType.CV_32F)
-        circularKernel.release()
-        val sumK = Core.sumElems(circFloat).`val`[0]
-        Core.divide(circFloat, Scalar(sumK), circFloat)
+        // --- Step 4: ZEISS Multifocal Optical Bokeh Simulation ---
+        val styleScale = when (bokehStyle) {
+            ZeissBokehStyle.DISTAGON -> 0.72
+            ZeissBokehStyle.SONNAR -> 1.22
+            ZeissBokehStyle.BIOTAR -> 1.05
+            ZeissBokehStyle.CINE_FLARE -> 1.05
+            ZeissBokehStyle.PLANAR -> 1.00
+        }
+        val baseRadius = (max(width, height) / 85.0 * blurStrength * styleScale).coerceIn(4.0, 42.0)
+        val circFloat = buildZeissBokehKernel(baseRadius.toInt().coerceAtLeast(3), bokehStyle)
 
-        // Apply optical circular disc filter
+        // Apply optical ZEISS lens bokeh kernel
         val bokehMat = Mat()
         Imgproc.filter2D(srcBgr, bokehMat, -1, circFloat)
         circFloat.release()
+
+        // Optional Cine-flare anamorphic horizontal streak on bright background highlights
+        if (bokehStyle == ZeissBokehStyle.CINE_FLARE) {
+            applyAnamorphicCineFlare(srcBgr, bokehMat)
+        }
 
         // --- Step 5: Foreground Subject Polish (Gentle Bilateral Skin Polish) ---
         val fgPolished = Mat()
@@ -226,7 +229,90 @@ class PortraitBokehProcessor {
         blendedFloat.convertTo(dstBgr, CvType.CV_8UC3)
         blendedFloat.release()
 
-        Log.i(TAG, "Natural Portrait processing complete (blurStrength=%.2f, discRadius=%.1fpx)".format(blurStrength, baseRadius))
+        Log.i(TAG, "ZEISS Portrait (${bokehStyle.label}) complete (blurStrength=%.2f, discRadius=%.1fpx)".format(blurStrength, baseRadius))
+    }
+
+    /**
+     * Builds a normalized optical Point Spread Function (PSF) kernel matching the chosen ZEISS lens.
+     */
+    private fun buildZeissBokehKernel(radius: Int, style: ZeissBokehStyle): Mat {
+        val kSize = radius * 2 + 1
+        val kernel = Mat(kSize, kSize, CvType.CV_32FC1, Scalar(0.0))
+        val buf = FloatArray(kSize * kSize)
+        val c = radius.toFloat()
+
+        for (y in 0 until kSize) {
+            for (x in 0 until kSize) {
+                val dx = (x - c) / c
+                val dy = (y - c) / c
+                val weight = when (style) {
+                    ZeissBokehStyle.PLANAR -> {
+                        if (dx * dx + dy * dy <= 1.0f) 1.0f else 0.0f
+                    }
+                    ZeissBokehStyle.BIOTAR -> {
+                        // Cat-eye / lemon-shaped oval with bright outer ring (classic Biotar swirl feel)
+                        val r2 = (dx * 1.25f) * (dx * 1.25f) + dy * dy
+                        if (r2 <= 1.0f) 0.55f + 0.75f * r2 else 0.0f
+                    }
+                    ZeissBokehStyle.DISTAGON -> {
+                        // Crisp wide-angle 8-blade aperture feel
+                        val absX = kotlin.math.abs(dx)
+                        val absY = kotlin.math.abs(dy)
+                        val octDist = max(max(absX, absY), (absX + absY) * 0.7071f)
+                        if (octDist <= 0.96f) 1.0f else 0.0f
+                    }
+                    ZeissBokehStyle.SONNAR -> {
+                        // Smooth creamy center-weighted Gaussian-disc falloff
+                        val r2 = dx * dx + dy * dy
+                        if (r2 <= 1.0f) exp((-1.6 * r2)).toFloat() else 0.0f
+                    }
+                    ZeissBokehStyle.CINE_FLARE -> {
+                        // Vertical anamorphic oval bokeh (1.6:1 squeeze)
+                        val r2 = (dx * 1.55f) * (dx * 1.55f) + dy * dy
+                        if (r2 <= 1.0f) 0.75f + 0.35f * r2 else 0.0f
+                    }
+                }
+                buf[y * kSize + x] = weight
+            }
+        }
+        kernel.put(0, 0, buf)
+        val sum = Core.sumElems(kernel).`val`[0].coerceAtLeast(1.0)
+        Core.divide(kernel, Scalar(sum), kernel)
+        return kernel
+    }
+
+    /**
+     * Adds subtle cyan-blue anamorphic horizontal streak flare on bright background highlights.
+     */
+    private fun applyAnamorphicCineFlare(srcBgr: Mat, bokehMat: Mat) {
+        val gray = Mat()
+        Imgproc.cvtColor(srcBgr, gray, Imgproc.COLOR_BGR2GRAY)
+        val brightMask = Mat()
+        Imgproc.threshold(gray, brightMask, 238.0, 255.0, Imgproc.THRESH_BINARY)
+        gray.release()
+
+        val streak = Mat()
+        val streakLen = (srcBgr.cols() / 12).coerceIn(31, 141) or 1
+        Imgproc.GaussianBlur(brightMask, streak, Size(streakLen.toDouble(), 5.0), 0.0)
+        brightMask.release()
+
+        // Tint streak slightly cyan-warm (B=0.45, G=0.35, R=0.22)
+        val streakB = Mat()
+        val streakG = Mat()
+        val streakR = Mat()
+        streak.convertTo(streakB, CvType.CV_8U, 0.42)
+        streak.convertTo(streakG, CvType.CV_8U, 0.32)
+        streak.convertTo(streakR, CvType.CV_8U, 0.20)
+        streak.release()
+
+        val flareBgr = Mat()
+        Core.merge(listOf(streakB, streakG, streakR), flareBgr)
+        streakB.release()
+        streakG.release()
+        streakR.release()
+
+        Core.add(bokehMat, flareBgr, bokehMat)
+        flareBgr.release()
     }
 
     companion object {

@@ -8,6 +8,7 @@ import com.clearshot.ai.camera.CameraSpecs
 import com.clearshot.ai.camera.FlashMode
 import com.clearshot.ai.camera.OrientationLock
 import com.clearshot.ai.camera.VideoStabilizationMode
+import com.clearshot.ai.camera.ZeissBokehStyle
 import com.clearshot.ai.processing.PipelineResult
 import java.io.File
 
@@ -117,7 +118,13 @@ data class CameraUiState(
     val isProControlsSheetVisible: Boolean = false,
     val isZoomPresetsExpanded: Boolean = false,
     val processingStrength: String = "Balanced", // "Natural", "Balanced", "Max Clarity"
-    val colorStyle: String = "Natural", // "Natural", "Vivid"
+    val colorStyle: String = "ZEISS Natural", // "ZEISS Natural", "Vivid", "ZEISS Textured", "ZEISS B&W"
+    val isZeissTStarEnabled: Boolean = true,
+    val zeissBokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR,
+    val portraitBlurStrength: Float = 0.75f, // 0.35f (f/5.6) .. 1.0f (f/1.4)
+    val whiteBalanceKelvin: Int? = null,
+    val activeProPresetId: String? = null,
+    val activeProPresetName: String? = null,
     val isHistogramEnabled: Boolean = false,
     val isFocusPeakingEnabled: Boolean = false,
     val activeToolsCategoryIndex: Int = 0, // 0: Basic, 1: Image, 2: Professional, 3: Advanced

@@ -1,6 +1,8 @@
 package com.clearshot.ai.processing
 
 import com.clearshot.ai.camera.CameraMode
+import com.clearshot.ai.camera.ZeissBokehStyle
+import com.clearshot.ai.camera.ZeissColorStyle
 import java.io.File
 
 /**
@@ -31,6 +33,11 @@ interface ImageProcessor {
         panOffsetX: Float = 0f,
         panOffsetY: Float = 0f,
         activeCameraId: String = "0",
+        colorStyle: ZeissColorStyle = ZeissColorStyle.ZEISS_NATURAL,
+        isZeissTStarEnabled: Boolean = true,
+        zeissBokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR,
+        portraitBlurStrength: Float = 0.75f,
+        targetKelvin: Int? = null,
         onProgress: (progress: Float, message: String) -> Unit = { _, _ -> }
     ): Result<PipelineResult>
 
@@ -49,6 +56,11 @@ interface ImageProcessor {
         panOffsetX: Float = 0f,
         panOffsetY: Float = 0f,
         activeCameraId: String = "0",
+        colorStyle: ZeissColorStyle = ZeissColorStyle.ZEISS_NATURAL,
+        isZeissTStarEnabled: Boolean = true,
+        zeissBokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR,
+        portraitBlurStrength: Float = 0.75f,
+        targetKelvin: Int? = null,
         onProgress: (progress: Float, message: String) -> Unit = { _, _ -> }
     ): Result<PipelineResult>
 }

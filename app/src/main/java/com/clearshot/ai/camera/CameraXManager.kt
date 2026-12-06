@@ -707,96 +707,86 @@ class CameraXManager(
     // --- MANUAL PRO CONTROLS ---
 
     @OptIn(ExperimentalCamera2Interop::class)
+    private fun applyManualCaptureOptions() {
+        val control = cameraControl ?: return
+        val state = _cameraState.value
+        val builder = CaptureRequestOptions.Builder()
+
+        // AE / ISO / Shutter
+        val iso = state.manualIso
+        val shutter = state.manualShutterNanos
+        if (iso != null || shutter != null) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            if (iso != null) {
+                builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
+            }
+            if (shutter != null) {
+                builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, shutter)
+            }
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, state.isExposureLocked)
+        }
+
+        // AF / Manual Focus
+        val focusDist = state.manualFocusDistance
+        if (focusDist != null) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+            builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focusDist)
+        } else if (state.isFocusLocked) {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+        } else {
+            builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+        }
+
+        // AWB Mode
+        builder.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, state.whiteBalanceMode)
+
+        Camera2CameraControl.from(control).setCaptureRequestOptions(builder.build())
+    }
+
     override suspend fun setManualIso(iso: Int?) {
         withContext(Dispatchers.Main) {
-            val control = cameraControl ?: return@withContext
             _cameraState.update { it.copy(manualIso = iso) }
-            val c2Control = Camera2CameraControl.from(control)
-            val builder = CaptureRequestOptions.Builder()
-            if (iso != null) {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
-            } else {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-            }
-            c2Control.setCaptureRequestOptions(builder.build())
+            applyManualCaptureOptions()
         }
     }
 
-    @OptIn(ExperimentalCamera2Interop::class)
     override suspend fun setManualShutterSpeed(nanos: Long?) {
         withContext(Dispatchers.Main) {
-            val control = cameraControl ?: return@withContext
             _cameraState.update { it.copy(manualShutterNanos = nanos) }
-            val c2Control = Camera2CameraControl.from(control)
-            val builder = CaptureRequestOptions.Builder()
-            if (nanos != null) {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                builder.setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, nanos)
-            }
-            c2Control.setCaptureRequestOptions(builder.build())
+            applyManualCaptureOptions()
         }
     }
 
-    @OptIn(ExperimentalCamera2Interop::class)
     override suspend fun setManualFocusDistance(distance: Float?) {
         withContext(Dispatchers.Main) {
-            val control = cameraControl ?: return@withContext
             _cameraState.update { it.copy(manualFocusDistance = distance) }
-            val c2Control = Camera2CameraControl.from(control)
-            val builder = CaptureRequestOptions.Builder()
-            if (distance != null) {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
-                builder.setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, distance)
-            } else {
-                builder.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-            }
-            c2Control.setCaptureRequestOptions(builder.build())
+            applyManualCaptureOptions()
         }
     }
 
-    @OptIn(ExperimentalCamera2Interop::class)
     override suspend fun setWhiteBalanceMode(mode: Int) {
         withContext(Dispatchers.Main) {
-            val control = cameraControl ?: return@withContext
             _cameraState.update { it.copy(whiteBalanceMode = mode) }
-            val c2Control = Camera2CameraControl.from(control)
-            val options = CaptureRequestOptions.Builder()
-                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, mode)
-                .build()
-            c2Control.setCaptureRequestOptions(options)
+            applyManualCaptureOptions()
         }
     }
 
-    @OptIn(ExperimentalCamera2Interop::class)
     override suspend fun toggleFocusLock(): Boolean {
         return withContext(Dispatchers.Main) {
-            val control = cameraControl ?: return@withContext false
             val newLock = !_cameraState.value.isFocusLocked
             _cameraState.update { it.copy(isFocusLocked = newLock) }
-            val c2Control = Camera2CameraControl.from(control)
-            val options = CaptureRequestOptions.Builder()
-                .setCaptureRequestOption(
-                    CaptureRequest.CONTROL_AF_MODE,
-                    if (newLock) CaptureRequest.CONTROL_AF_MODE_OFF else CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
-                )
-                .build()
-            c2Control.setCaptureRequestOptions(options)
+            applyManualCaptureOptions()
             newLock
         }
     }
 
-    @OptIn(ExperimentalCamera2Interop::class)
     override suspend fun toggleExposureLock(): Boolean {
         return withContext(Dispatchers.Main) {
-            val control = cameraControl ?: return@withContext false
             val newLock = !_cameraState.value.isExposureLocked
             _cameraState.update { it.copy(isExposureLocked = newLock) }
-            val c2Control = Camera2CameraControl.from(control)
-            val options = CaptureRequestOptions.Builder()
-                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, newLock)
-                .build()
-            c2Control.setCaptureRequestOptions(options)
+            applyManualCaptureOptions()
             newLock
         }
     }

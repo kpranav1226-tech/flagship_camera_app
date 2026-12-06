@@ -45,6 +45,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.clearshot.ai.camera.GalaxyM15ProPresets
+import com.clearshot.ai.camera.ProShootingPreset
+import com.clearshot.ai.camera.WhiteBalanceKelvinPreset
+import com.clearshot.ai.camera.ZeissColorStyle
 import java.util.Locale
 
 /**
@@ -82,10 +86,19 @@ fun ProPhotoControlsSheet(
     onToggleGrid: () -> Unit,
     isLevelVisible: Boolean,
     onToggleLevel: () -> Unit,
+    activePresetId: String? = null,
+    onApplyPreset: (ProShootingPreset) -> Unit = {},
+    onResetPreset: () -> Unit = {},
+    whiteBalanceKelvin: Int? = null,
+    onKelvinPresetSelected: (WhiteBalanceKelvinPreset) -> Unit = {},
+    colorStyle: String = "ZEISS Natural",
+    onColorStyleChanged: (String) -> Unit = {},
+    isZeissTStarEnabled: Boolean = true,
+    onToggleZeissTStar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeTabIndex by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Exposure", "Focus", "White Balance", "Overlays")
+    val tabs = listOf("Presets", "Exposure", "Focus", "White Balance", "ZEISS & Tools")
 
     AnimatedVisibility(
         visible = isVisible,
@@ -191,7 +204,7 @@ fun ProPhotoControlsSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(230.dp)
+                        .height(260.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFF181D27))
                         .padding(14.dp)
@@ -199,6 +212,82 @@ fun ProPhotoControlsSheet(
                 ) {
                     when (activeTabIndex) {
                         0 -> {
+                            // Galaxy M15 5G PDF Presets Tab
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Galaxy M15 Pro Presets",
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Tap a scene preset to configure ISO, Shutter & WB",
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (activePresetId == null) Color(0xFFFFB300) else Color(0x22FFFFFF))
+                                            .clickable { onResetPreset() }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Text(
+                                            text = "Auto Reset",
+                                            color = if (activePresetId == null) Color.Black else Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                GalaxyM15ProPresets.shootingPresets.forEach { preset ->
+                                    val isSel = activePresetId == preset.id
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isSel) Color(0x33FFB300) else Color(0x16FFFFFF))
+                                            .clickable { onApplyPreset(preset) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = preset.name,
+                                                color = if (isSel) Color(0xFFFFB300) else Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "${preset.isoRangeLabel} · ${preset.shutterLabel} · ${preset.wbLabel}",
+                                                color = if (isSel) Color(0xFFFFD54F) else Color(0xFFB0BEC5),
+                                                fontSize = 10.sp,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+                                        Text(
+                                            text = preset.practicalTip,
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        1 -> {
                             // Exposure Tab: ISO, Shutter, EV
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
@@ -224,6 +313,41 @@ fun ProPhotoControlsSheet(
                                                     text = iso?.toString() ?: "Auto",
                                                     color = if (isSel) Color.Black else Color.White,
                                                     fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color(0x22FFFFFF))
+
+                                // Shutter Speed Row
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(text = "Shutter", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Row(
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        GalaxyM15ProPresets.shutterSteps.forEach { (nanos, label) ->
+                                            val isSel = shutterSpeedText == label || (nanos == null && shutterSpeedText == "Auto")
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (isSel) Color(0xFFFFB300) else Color(0x22FFFFFF))
+                                                    .clickable { onShutterSpeedChanged(nanos) }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    color = if (isSel) Color.Black else Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -263,9 +387,9 @@ fun ProPhotoControlsSheet(
                             }
                         }
 
-                        1 -> {
+                        2 -> {
                             // Focus Tab: Manual Focus Distance slider / Auto
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -304,19 +428,59 @@ fun ProPhotoControlsSheet(
                                         inactiveTrackColor = Color.DarkGray
                                     )
                                 )
+
+                                Text(
+                                    text = "Tip: Focus on nearer eye for portraits, distant edge for buildings, near end for flowers.",
+                                    color = Color(0xFF90A4AE),
+                                    fontSize = 10.sp
+                                )
                             }
                         }
 
-                        2 -> {
-                            // White Balance Tab
+                        3 -> {
+                            // White Balance Tab: Kelvin Reference (PDF) + Camera2 AWB
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(text = "White Balance Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(text = "Kelvin Reference (Galaxy M15 Guide)", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    listOf(1 to "Auto", 5 to "Daylight", 6 to "Cloudy", 2 to "Incandescent", 3 to "Fluorescent").forEach { (wb, label) ->
-                                        val isSel = whiteBalanceMode == wb
+                                    GalaxyM15ProPresets.kelvinPresets.forEach { kp ->
+                                        val isSel = (kp.kelvin == null && whiteBalanceKelvin == null && whiteBalanceMode == 1) ||
+                                            (kp.kelvin != null && whiteBalanceKelvin == kp.kelvin)
+                                        Column(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSel) Color(0xFFFFB300) else Color(0x22FFFFFF))
+                                                .clickable { onKelvinPresetSelected(kp) }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            Text(
+                                                text = kp.label,
+                                                color = if (isSel) Color.Black else Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = kp.kelvin?.let { "${it}K" } ?: "Auto",
+                                                color = if (isSel) Color.DarkGray else Color(0xFFB0BEC5),
+                                                fontSize = 9.sp,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(color = Color(0x22FFFFFF))
+
+                                Text(text = "Sensor AWB Mode", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(1 to "Auto", 5 to "Daylight", 6 to "Cloudy", 2 to "Incandescent", 3 to "Fluorescent", 8 to "Shade").forEach { (wb, label) ->
+                                        val isSel = whiteBalanceKelvin == null && whiteBalanceMode == wb
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
@@ -336,9 +500,51 @@ fun ProPhotoControlsSheet(
                             }
                         }
 
-                        3 -> {
-                            // Overlays & Advanced: RAW, HDR, Peaking, Histogram, Grid, Level
+                        4 -> {
+                            // ZEISS Optics & Overlays: Color Style, T* Coating, RAW, HDR, Peaking, Histogram, Grid, Level
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(text = "ZEISS Color Style", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ZeissColorStyle.entries.forEach { style ->
+                                        val isSel = ZeissColorStyle.fromLabel(colorStyle) == style
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSel) Color(0xFF2979FF) else Color(0x22FFFFFF))
+                                                .clickable { onColorStyleChanged(style.label) }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = style.label,
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(text = "ZEISS T* Coating", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(text = "Suppress backlit glare & veiling haze", color = Color.Gray, fontSize = 10.sp)
+                                    }
+                                    Switch(
+                                        checked = isZeissTStarEnabled,
+                                        onCheckedChange = { onToggleZeissTStar() },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF2979FF))
+                                    )
+                                }
+
+                                HorizontalDivider(color = Color(0x22FFFFFF))
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,

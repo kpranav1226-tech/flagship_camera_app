@@ -14,9 +14,14 @@ import com.clearshot.ai.camera.CameraMode
 import com.clearshot.ai.camera.CameraXManager
 import com.clearshot.ai.camera.DeviceOrientationManager
 import com.clearshot.ai.camera.FlashMode
+import com.clearshot.ai.camera.GalaxyM15ProPresets
 import com.clearshot.ai.camera.OrientationLock
+import com.clearshot.ai.camera.ProShootingPreset
 import com.clearshot.ai.camera.VideoRecordingEvent
 import com.clearshot.ai.camera.VideoStabilizationMode
+import com.clearshot.ai.camera.WhiteBalanceKelvinPreset
+import com.clearshot.ai.camera.ZeissBokehStyle
+import com.clearshot.ai.camera.ZeissColorStyle
 import com.clearshot.ai.processing.ImageProcessor
 import com.clearshot.ai.processing.OpenCVImageProcessor
 import com.clearshot.ai.processing.modes.DocumentCorners
@@ -80,7 +85,12 @@ class CameraViewModel @JvmOverloads constructor(
         val aspectRatio: String = "FULL",
         val panOffsetX: Float = 0f,
         val panOffsetY: Float = 0f,
-        val activeCameraId: String = "0"
+        val activeCameraId: String = "0",
+        val colorStyle: ZeissColorStyle = ZeissColorStyle.ZEISS_NATURAL,
+        val isZeissTStarEnabled: Boolean = true,
+        val zeissBokehStyle: ZeissBokehStyle = ZeissBokehStyle.PLANAR,
+        val portraitBlurStrength: Float = 0.75f,
+        val targetKelvin: Int? = null
     )
 
     // Bounded asynchronous enhancement queue with backpressure (maximum 3 in flight)
@@ -661,7 +671,12 @@ class CameraViewModel @JvmOverloads constructor(
                             aspectRatio = currentAspectRatio,
                             panOffsetX = _uiState.value.zoomFinderPanOffset.x,
                             panOffsetY = _uiState.value.zoomFinderPanOffset.y,
-                            activeCameraId = _uiState.value.activeCameraId
+                            activeCameraId = _uiState.value.activeCameraId,
+                            colorStyle = ZeissColorStyle.fromLabel(_uiState.value.colorStyle),
+                            isZeissTStarEnabled = _uiState.value.isZeissTStarEnabled,
+                            zeissBokehStyle = _uiState.value.zeissBokehStyle,
+                            portraitBlurStrength = _uiState.value.portraitBlurStrength,
+                            targetKelvin = _uiState.value.whiteBalanceKelvin
                         )
                     )
                 } else {
@@ -698,7 +713,12 @@ class CameraViewModel @JvmOverloads constructor(
                             aspectRatio = currentAspectRatio,
                             panOffsetX = _uiState.value.zoomFinderPanOffset.x,
                             panOffsetY = _uiState.value.zoomFinderPanOffset.y,
-                            activeCameraId = _uiState.value.activeCameraId
+                            activeCameraId = _uiState.value.activeCameraId,
+                            colorStyle = ZeissColorStyle.fromLabel(_uiState.value.colorStyle),
+                            isZeissTStarEnabled = _uiState.value.isZeissTStarEnabled,
+                            zeissBokehStyle = _uiState.value.zeissBokehStyle,
+                            portraitBlurStrength = _uiState.value.portraitBlurStrength,
+                            targetKelvin = _uiState.value.whiteBalanceKelvin
                         )
                     )
                 }
@@ -742,7 +762,12 @@ class CameraViewModel @JvmOverloads constructor(
                             aspectRatio = job.aspectRatio,
                             panOffsetX = job.panOffsetX,
                             panOffsetY = job.panOffsetY,
-                            activeCameraId = job.activeCameraId
+                            activeCameraId = job.activeCameraId,
+                            colorStyle = job.colorStyle,
+                            isZeissTStarEnabled = job.isZeissTStarEnabled,
+                            zeissBokehStyle = job.zeissBokehStyle,
+                            portraitBlurStrength = job.portraitBlurStrength,
+                            targetKelvin = job.targetKelvin
                         ) { progress, message ->
                             _uiState.update {
                                 it.copy(
@@ -763,7 +788,12 @@ class CameraViewModel @JvmOverloads constructor(
                             aspectRatio = job.aspectRatio,
                             panOffsetX = job.panOffsetX,
                             panOffsetY = job.panOffsetY,
-                            activeCameraId = job.activeCameraId
+                            activeCameraId = job.activeCameraId,
+                            colorStyle = job.colorStyle,
+                            isZeissTStarEnabled = job.isZeissTStarEnabled,
+                            zeissBokehStyle = job.zeissBokehStyle,
+                            portraitBlurStrength = job.portraitBlurStrength,
+                            targetKelvin = job.targetKelvin
                         ) { progress, message ->
                             _uiState.update {
                                 it.copy(
@@ -1006,22 +1036,145 @@ class CameraViewModel @JvmOverloads constructor(
         audioInputManager.selectDevice(device)
     }
 
-    // --- PRO MANUAL IMAGE CONTROLS ---
+    // --- PRO MANUAL IMAGE CONTROLS, ZEISS OPTICS & PDF PRESETS ---
 
     fun onIsoChanged(iso: Int?) {
+        _uiState.update {
+            it.copy(
+                isoValue = iso ?: 100,
+                activeProPresetId = null,
+                activeProPresetName = null
+            )
+        }
         viewModelScope.launch { cameraManager.setManualIso(iso) }
     }
 
     fun onShutterSpeedChanged(nanos: Long?) {
+        val text = formatShutterNanos(nanos)
+        _uiState.update {
+            it.copy(
+                shutterSpeedText = text,
+                activeProPresetId = null,
+                activeProPresetName = null
+            )
+        }
         viewModelScope.launch { cameraManager.setManualShutterSpeed(nanos) }
     }
 
     fun onFocusDistanceChanged(distance: Float?) {
+        _uiState.update { it.copy(activeProPresetId = null, activeProPresetName = null) }
         viewModelScope.launch { cameraManager.setManualFocusDistance(distance) }
     }
 
     fun onWhiteBalanceChanged(mode: Int) {
+        _uiState.update {
+            it.copy(
+                whiteBalanceKelvin = null,
+                activeProPresetId = null,
+                activeProPresetName = null
+            )
+        }
         viewModelScope.launch { cameraManager.setWhiteBalanceMode(mode) }
+    }
+
+    fun onKelvinPresetSelected(preset: WhiteBalanceKelvinPreset) {
+        _uiState.update {
+            it.copy(
+                whiteBalanceKelvin = preset.kelvin,
+                activeProPresetId = null,
+                activeProPresetName = null,
+                userToastMessage = "WB: ${preset.label} (${preset.rangeLabel})"
+            )
+        }
+        viewModelScope.launch { cameraManager.setWhiteBalanceMode(preset.awbMode) }
+    }
+
+    fun onApplyProPreset(preset: ProShootingPreset) {
+        val activeSpecs = _uiState.value.availableCameras.find { it.cameraId == _uiState.value.activeCameraId }
+        val clampedIso = if (activeSpecs != null) preset.iso.coerceIn(activeSpecs.minIso, activeSpecs.maxIso) else preset.iso
+        val clampedShutter = if (activeSpecs != null) preset.shutterNanos.coerceIn(activeSpecs.minShutterNanos, activeSpecs.maxShutterNanos) else preset.shutterNanos
+        val wasShutterClamped = activeSpecs != null && preset.shutterNanos > activeSpecs.maxShutterNanos
+        val shutterText = formatShutterNanos(clampedShutter)
+
+        _uiState.update {
+            it.copy(
+                isoValue = clampedIso,
+                shutterSpeedText = shutterText,
+                evValue = preset.ev,
+                whiteBalanceKelvin = preset.whiteBalanceKelvin,
+                activeProPresetId = preset.id,
+                activeProPresetName = preset.name,
+                aspectRatio = preset.preferredAspectRatio ?: it.aspectRatio,
+                userToastMessage = if (wasShutterClamped) {
+                    "${preset.name}: ISO $clampedIso · $shutterText (hw max) · ${preset.wbLabel}"
+                } else {
+                    "${preset.name}: ISO $clampedIso · $shutterText · ${preset.wbLabel}"
+                }
+            )
+        }
+
+        viewModelScope.launch {
+            cameraManager.setManualIso(clampedIso)
+            cameraManager.setManualShutterSpeed(clampedShutter)
+            cameraManager.setWhiteBalanceMode(preset.awbMode)
+            cameraManager.setManualFocusDistance(if (preset.useManualDistantFocus) 0.1f else null)
+        }
+    }
+
+    fun onResetProPreset() {
+        _uiState.update {
+            it.copy(
+                isoValue = 100,
+                shutterSpeedText = "Auto",
+                evValue = 0f,
+                whiteBalanceKelvin = null,
+                activeProPresetId = null,
+                activeProPresetName = null,
+                userToastMessage = "Pro controls reset to Auto"
+            )
+        }
+        viewModelScope.launch {
+            cameraManager.setManualIso(null)
+            cameraManager.setManualShutterSpeed(null)
+            cameraManager.setManualFocusDistance(null)
+            cameraManager.setWhiteBalanceMode(1)
+        }
+    }
+
+    fun onToggleZeissTStar() {
+        val next = !_uiState.value.isZeissTStarEnabled
+        _uiState.update {
+            it.copy(
+                isZeissTStarEnabled = next,
+                userToastMessage = if (next) "ZEISS T* Coating ON (Glare & Flare Control)" else "ZEISS T* Coating OFF"
+            )
+        }
+    }
+
+    fun onZeissBokehStyleChanged(style: ZeissBokehStyle) {
+        _uiState.update {
+            it.copy(
+                zeissBokehStyle = style,
+                userToastMessage = "ZEISS ${style.label} (${style.focalEquiv}) selected"
+            )
+        }
+    }
+
+    fun onPortraitBlurStrengthChanged(strength: Float) {
+        _uiState.update { it.copy(portraitBlurStrength = strength.coerceIn(0.25f, 1.0f)) }
+    }
+
+    private fun formatShutterNanos(nanos: Long?): String {
+        if (nanos == null) return "Auto"
+        val presetMatch = GalaxyM15ProPresets.shutterSteps.find { it.first == nanos }?.second
+        if (presetMatch != null) return presetMatch
+        val seconds = nanos / 1_000_000_000.0
+        return if (seconds >= 0.8) {
+            String.format(java.util.Locale.US, "%.1fs", seconds)
+        } else {
+            val denom = (1.0 / seconds).toInt().coerceAtLeast(1)
+            "1/$denom"
+        }
     }
 
     fun onToggleFocusLock() {

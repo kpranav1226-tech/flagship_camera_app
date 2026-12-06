@@ -1,6 +1,7 @@
 package com.clearshot.ai.processing.color
 
 import android.util.Log
+import com.clearshot.ai.camera.ZeissColorStyle
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -49,7 +50,10 @@ class TrueColorEngine {
     fun process(
         srcBgr: Mat,
         dstBgr: Mat,
-        activeCameraId: String = "0"
+        activeCameraId: String = "0",
+        colorStyle: ZeissColorStyle = ZeissColorStyle.ZEISS_NATURAL,
+        isZeissTStarEnabled: Boolean = true,
+        targetKelvin: Int? = null
     ): TrueColorResult {
         val width = srcBgr.cols()
         val height = srcBgr.rows()
@@ -288,11 +292,24 @@ class TrueColorEngine {
         hsv.release()
         finalBgr.release()
 
+        // 8. Optional Manual Kelvin Bias (from PDF White Balance Reference)
+        if (targetKelvin != null) {
+            applyKelvinBias(dstBgr, targetKelvin)
+        }
+
+        // 9. ZEISS T* Coating Simulation (Veiling-glare / backlit haze suppression)
+        if (isZeissTStarEnabled) {
+            applyZeissTStarCoating(dstBgr)
+        }
+
+        // 10. ZEISS Color Science Profile Grading
+        applyZeissColorStyle(dstBgr, colorStyle)
+
         // Approximate CCT from R/B ratio
         val cctRatio = (gainB / gainR).coerceIn(0.5, 2.5)
-        val estimatedKelvin = (5500 * (1.0 / cctRatio)).toInt().coerceIn(2800, 8500)
+        val estimatedKelvin = targetKelvin ?: (5500 * (1.0 / cctRatio)).toInt().coerceIn(2800, 8500)
 
-        Log.i(TAG, "True Color Engine complete: Cast=$castDescription, gains=(R:%.2f, G:%.2f, B:%.2f), SkinProtected=$skinProtectionApplied".format(
+        Log.i(TAG, "True Color Engine complete: Style=${colorStyle.label}, T*=$isZeissTStarEnabled, Cast=$castDescription, gains=(R:%.2f, G:%.2f, B:%.2f), SkinProtected=$skinProtectionApplied".format(
             gainR, gainG, gainB
         ))
 
@@ -306,6 +323,124 @@ class TrueColorEngine {
             gainG = gainG,
             gainB = gainB
         )
+    }
+
+    /**
+     * Applies subtle R/B channel warmth/coolness bias matching a manual Kelvin target
+     * relative to 5500K neutral daylight.
+     */
+    private fun applyKelvinBias(matBgr: Mat, kelvin: Int) {
+        val normalized = ((kelvin - 5500) / 2500.0).coerceIn(-0.8, 0.8)
+        if (kotlin.math.abs(normalized) < 0.05) return
+        val rGain = (1.0 + normalized * 0.14).coerceIn(0.84, 1.16)
+        val bGain = (1.0 - normalized * 0.14).coerceIn(0.84, 1.16)
+        val planes = mutableListOf<Mat>()
+        Core.split(matBgr, planes)
+        planes[0].convertTo(planes[0], CvType.CV_8U, bGain, 0.0)
+        planes[2].convertTo(planes[2], CvType.CV_8U, rGain, 0.0)
+        Core.merge(planes, matBgr)
+        planes.forEach { it.release() }
+    }
+
+    /**
+     * ZEISS T* Coating optical flare & veiling-glare suppression:
+     * Restores deep black floor when backlit haze elevates minimum luminance.
+     */
+    private fun applyZeissTStarCoating(matBgr: Mat) {
+        val gray = Mat()
+        Imgproc.cvtColor(matBgr, gray, Imgproc.COLOR_BGR2GRAY)
+        val minMax = Core.minMaxLoc(gray)
+        gray.release()
+        // Only suppress haze if black floor is elevated (> 10)
+        val blackFloor = minMax.minVal
+        if (blackFloor in 10.0..42.0) {
+            val shift = -(blackFloor - 6.0) * 0.55
+            val scale = 255.0 / (255.0 + shift)
+            matBgr.convertTo(matBgr, CvType.CV_8U, scale.coerceIn(0.95, 1.08), shift)
+        }
+    }
+
+    /**
+     * Applies Vivo X200-inspired ZEISS Color Science Profile.
+     */
+    private fun applyZeissColorStyle(matBgr: Mat, style: ZeissColorStyle) {
+        when (style) {
+            ZeissColorStyle.ZEISS_NATURAL -> {
+                // Already calibrated for true-to-life neutral color & skin protection
+            }
+            ZeissColorStyle.VIVID -> {
+                val hsv = Mat()
+                Imgproc.cvtColor(matBgr, hsv, Imgproc.COLOR_BGR2HSV)
+                val ch = mutableListOf<Mat>()
+                Core.split(hsv, ch)
+                ch[1].convertTo(ch[1], CvType.CV_8U, 1.18, 0.0)
+                Core.merge(ch, hsv)
+                ch.forEach { it.release() }
+                Imgproc.cvtColor(hsv, matBgr, Imgproc.COLOR_HSV2BGR)
+                hsv.release()
+                matBgr.convertTo(matBgr, CvType.CV_8U, 1.07, -5.0)
+            }
+            ZeissColorStyle.ZEISS_TEXTURED -> {
+                // Filmic micro-contrast + slightly restrained saturation + subtle optical vignette
+                val hsv = Mat()
+                Imgproc.cvtColor(matBgr, hsv, Imgproc.COLOR_BGR2HSV)
+                val ch = mutableListOf<Mat>()
+                Core.split(hsv, ch)
+                ch[1].convertTo(ch[1], CvType.CV_8U, 0.92, 0.0)
+                Core.merge(ch, hsv)
+                ch.forEach { it.release() }
+                Imgproc.cvtColor(hsv, matBgr, Imgproc.COLOR_HSV2BGR)
+                hsv.release()
+
+                matBgr.convertTo(matBgr, CvType.CV_8U, 1.10, -10.0)
+                applySubtleOpticalVignette(matBgr, strength = 0.14f)
+            }
+            ZeissColorStyle.ZEISS_BW -> {
+                val gray = Mat()
+                Imgproc.cvtColor(matBgr, gray, Imgproc.COLOR_BGR2GRAY)
+                gray.convertTo(gray, CvType.CV_8U, 1.14, -12.0)
+                Imgproc.cvtColor(gray, matBgr, Imgproc.COLOR_GRAY2BGR)
+                gray.release()
+            }
+        }
+    }
+
+    /**
+     * Subtle radial optical vignette for ZEISS Textured filmic profile.
+     */
+    private fun applySubtleOpticalVignette(matBgr: Mat, strength: Float) {
+        val rows = matBgr.rows()
+        val cols = matBgr.cols()
+        val proxyRows = 128
+        val proxyCols = 128
+        val maskProxy = Mat(proxyRows, proxyCols, CvType.CV_32FC1)
+        val buf = FloatArray(proxyRows * proxyCols)
+        val cx = proxyCols * 0.5f
+        val cy = proxyRows * 0.5f
+        val maxR2 = cx * cx + cy * cy
+        var idx = 0
+        for (y in 0 until proxyRows) {
+            val dy = y - cy
+            for (x in 0 until proxyCols) {
+                val r2 = ((x - cx) * (x - cx) + dy * dy) / maxR2
+                buf[idx++] = (1.0f - strength * r2).coerceIn(0.75f, 1.0f)
+            }
+        }
+        maskProxy.put(0, 0, buf)
+        val fullMask = Mat()
+        Imgproc.resize(maskProxy, fullMask, Size(cols.toDouble(), rows.toDouble()), 0.0, 0.0, Imgproc.INTER_LINEAR)
+        maskProxy.release()
+
+        val mask3C = Mat()
+        Core.merge(listOf(fullMask, fullMask, fullMask), mask3C)
+        fullMask.release()
+
+        val fMat = Mat()
+        matBgr.convertTo(fMat, CvType.CV_32FC3)
+        Core.multiply(fMat, mask3C, fMat)
+        mask3C.release()
+        fMat.convertTo(matBgr, CvType.CV_8UC3)
+        fMat.release()
     }
 
     companion object {

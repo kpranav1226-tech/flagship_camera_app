@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.clearshot.ai.camera.FlashMode
 import com.clearshot.ai.camera.VideoStabilizationMode
+import com.clearshot.ai.camera.ZeissColorStyle
 import com.clearshot.ai.ui.theme.AccentCyan
 import com.clearshot.ai.ui.theme.OverlayPill
 import java.util.Locale
@@ -91,6 +92,8 @@ fun OnDemandToolsSheet(
     onProcessingStrengthChanged: (String) -> Unit,
     colorStyle: String,
     onColorStyleChanged: (String) -> Unit,
+    isZeissTStarEnabled: Boolean = true,
+    onToggleZeissTStar: () -> Unit = {},
     // Professional settings
     evValue: Float,
     onEvChanged: (Float) -> Unit,
@@ -255,7 +258,9 @@ fun OnDemandToolsSheet(
                             processingStrength = processingStrength,
                             onProcessingStrengthChanged = onProcessingStrengthChanged,
                             colorStyle = colorStyle,
-                            onColorStyleChanged = onColorStyleChanged
+                            onColorStyleChanged = onColorStyleChanged,
+                            isZeissTStarEnabled = isZeissTStarEnabled,
+                            onToggleZeissTStar = onToggleZeissTStar
                         )
                         2 -> ProfessionalSettingsContent(
                             evValue = evValue,
@@ -443,7 +448,9 @@ private fun ImageSettingsContent(
     processingStrength: String,
     onProcessingStrengthChanged: (String) -> Unit,
     colorStyle: String,
-    onColorStyleChanged: (String) -> Unit
+    onColorStyleChanged: (String) -> Unit,
+    isZeissTStarEnabled: Boolean,
+    onToggleZeissTStar: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Resolution & RAW Row
@@ -542,6 +549,57 @@ private fun ImageSettingsContent(
                     }
                 }
             }
+        }
+
+        HorizontalDivider(color = Color(0x22FFFFFF))
+
+        // ZEISS Color Style
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = "ZEISS Color Style", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ZeissColorStyle.entries.forEach { style ->
+                    val isSelected = ZeissColorStyle.fromLabel(colorStyle) == style
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSelected) Color(0xFF2979FF) else Color(0x22FFFFFF))
+                            .clickable { onColorStyleChanged(style.label) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = style.label,
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(color = Color(0x22FFFFFF))
+
+        // ZEISS T* Coating
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(text = "ZEISS T* Coating", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(text = "Glare & veiling-haze suppression", color = Color.Gray, fontSize = 10.sp)
+            }
+            Switch(
+                checked = isZeissTStarEnabled,
+                onCheckedChange = { onToggleZeissTStar() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = Color(0xFF2979FF)
+                )
+            )
         }
     }
 }

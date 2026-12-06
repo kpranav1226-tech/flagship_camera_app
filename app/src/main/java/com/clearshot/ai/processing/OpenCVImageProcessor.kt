@@ -2,6 +2,8 @@ package com.clearshot.ai.processing
 
 import android.content.Context
 import com.clearshot.ai.camera.CameraMode
+import com.clearshot.ai.camera.ZeissBokehStyle
+import com.clearshot.ai.camera.ZeissColorStyle
 import java.io.File
 
 /**
@@ -32,6 +34,11 @@ class OpenCVImageProcessor(
         panOffsetX: Float,
         panOffsetY: Float,
         activeCameraId: String,
+        colorStyle: ZeissColorStyle,
+        isZeissTStarEnabled: Boolean,
+        zeissBokehStyle: ZeissBokehStyle,
+        portraitBlurStrength: Float,
+        targetKelvin: Int?,
         onProgress: (progress: Float, message: String) -> Unit
     ): Result<PipelineResult> {
         val outputFile = File.createTempFile("clearshot_enhanced_", ".jpg", context.cacheDir)
@@ -48,6 +55,11 @@ class OpenCVImageProcessor(
             panOffsetX = panOffsetX,
             panOffsetY = panOffsetY,
             activeCameraId = activeCameraId,
+            colorStyle = colorStyle,
+            isZeissTStarEnabled = isZeissTStarEnabled,
+            zeissBokehStyle = zeissBokehStyle,
+            portraitBlurStrength = portraitBlurStrength,
+            targetKelvin = targetKelvin,
             onProgress = onProgress
         )
     }
@@ -64,6 +76,11 @@ class OpenCVImageProcessor(
         panOffsetX: Float,
         panOffsetY: Float,
         activeCameraId: String,
+        colorStyle: ZeissColorStyle,
+        isZeissTStarEnabled: Boolean,
+        zeissBokehStyle: ZeissBokehStyle,
+        portraitBlurStrength: Float,
+        targetKelvin: Int?,
         onProgress: (progress: Float, message: String) -> Unit
     ): Result<PipelineResult> {
         val outputFile = File.createTempFile("clearshot_hdr_enhanced_", ".jpg", context.cacheDir)
@@ -80,6 +97,11 @@ class OpenCVImageProcessor(
             panOffsetX = panOffsetX,
             panOffsetY = panOffsetY,
             activeCameraId = activeCameraId,
+            colorStyle = colorStyle,
+            isZeissTStarEnabled = isZeissTStarEnabled,
+            zeissBokehStyle = zeissBokehStyle,
+            portraitBlurStrength = portraitBlurStrength,
+            targetKelvin = targetKelvin,
             onProgress = onProgress
         )
     }

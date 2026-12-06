@@ -172,7 +172,13 @@ class MainActivity : ComponentActivity() {
                         onSaveDocumentJpeg = viewModel::onSaveDocumentJpeg,
                         onSaveDocumentPdf = viewModel::onSaveDocumentPdf,
                         onZoomFinderPanChanged = viewModel::onZoomFinderPanChanged,
-                        onResetZoomFinderPan = viewModel::onResetZoomFinderPan
+                        onResetZoomFinderPan = viewModel::onResetZoomFinderPan,
+                        onApplyProPreset = viewModel::onApplyProPreset,
+                        onResetProPreset = viewModel::onResetProPreset,
+                        onKelvinPresetSelected = viewModel::onKelvinPresetSelected,
+                        onToggleZeissTStar = viewModel::onToggleZeissTStar,
+                        onZeissBokehStyleChanged = viewModel::onZeissBokehStyleChanged,
+                        onPortraitBlurStrengthChanged = viewModel::onPortraitBlurStrengthChanged
                     )
                 }
             }

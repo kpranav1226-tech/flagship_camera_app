@@ -2,6 +2,8 @@ package com.clearshot.ai.processing
 
 import android.util.Log
 import com.clearshot.ai.camera.CameraMode
+import com.clearshot.ai.camera.ZeissBokehStyle
+import com.clearshot.ai.camera.ZeissColorStyle
 import com.clearshot.ai.processing.analysis.QualityAnalysisResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,6 +39,11 @@ class PassthroughProcessor : ImageProcessor {
         panOffsetX: Float,
         panOffsetY: Float,
         activeCameraId: String,
+        colorStyle: ZeissColorStyle,
+        isZeissTStarEnabled: Boolean,
+        zeissBokehStyle: ZeissBokehStyle,
+        portraitBlurStrength: Float,
+        targetKelvin: Int?,
         onProgress: (progress: Float, message: String) -> Unit
     ): Result<PipelineResult> = withContext(Dispatchers.Default) {
         val analysis = QualityAnalysisResult(
@@ -75,6 +82,11 @@ class PassthroughProcessor : ImageProcessor {
         panOffsetX: Float,
         panOffsetY: Float,
         activeCameraId: String,
+        colorStyle: ZeissColorStyle,
+        isZeissTStarEnabled: Boolean,
+        zeissBokehStyle: ZeissBokehStyle,
+        portraitBlurStrength: Float,
+        targetKelvin: Int?,
         onProgress: (progress: Float, message: String) -> Unit
     ): Result<PipelineResult> = processWithDetails(
         inputFile = inputFiles.first(),
@@ -88,6 +100,11 @@ class PassthroughProcessor : ImageProcessor {
         panOffsetX = panOffsetX,
         panOffsetY = panOffsetY,
         activeCameraId = activeCameraId,
+        colorStyle = colorStyle,
+        isZeissTStarEnabled = isZeissTStarEnabled,
+        zeissBokehStyle = zeissBokehStyle,
+        portraitBlurStrength = portraitBlurStrength,
+        targetKelvin = targetKelvin,
         onProgress = onProgress
     )
 

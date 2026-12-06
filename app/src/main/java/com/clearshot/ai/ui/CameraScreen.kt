@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -177,6 +181,13 @@ fun CameraScreen(
     // Vivo X200-Inspired Zoom Finder Callbacks
     onZoomFinderPanChanged: (Offset) -> Unit = {},
     onResetZoomFinderPan: () -> Unit = {},
+    // ZEISS Optics & Galaxy M15 Pro Presets Callbacks
+    onApplyProPreset: (com.clearshot.ai.camera.ProShootingPreset) -> Unit = {},
+    onResetProPreset: () -> Unit = {},
+    onKelvinPresetSelected: (com.clearshot.ai.camera.WhiteBalanceKelvinPreset) -> Unit = {},
+    onToggleZeissTStar: () -> Unit = {},
+    onZeissBokehStyleChanged: (com.clearshot.ai.camera.ZeissBokehStyle) -> Unit = {},
+    onPortraitBlurStrengthChanged: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -444,6 +455,69 @@ fun CameraScreen(
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
 
+                    // In PORTRAIT Mode: Compact Vivo X200-style ZEISS Multifocal Bokeh & Aperture Bar
+                    if (uiState.cameraMode == CameraMode.PORTRAIT) {
+                        val apertureLabels = listOf(
+                            0.95f to "f/1.4",
+                            0.78f to "f/2.0",
+                            0.62f to "f/2.8",
+                            0.46f to "f/4.0",
+                            0.32f to "f/5.6"
+                        )
+                        val currentAperture = apertureLabels.minByOrNull { kotlin.math.abs(it.first - uiState.portraitBlurStrength) } ?: apertureLabels[1]
+                        Row(
+                            modifier = Modifier
+                                .padding(bottom = 8.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(OverlayPill)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "ZEISS",
+                                color = Color(0xFF64B5F6),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            com.clearshot.ai.camera.ZeissBokehStyle.entries.forEach { style ->
+                                val isSel = uiState.zeissBokehStyle == style
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (isSel) Color(0xFF2979FF) else Color.Transparent)
+                                        .clickable { onZeissBokehStyleChanged(style) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "${style.label} ${style.focalEquiv}",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x33FFFFFF))
+                                    .clickable {
+                                        val nextIdx = (apertureLabels.indexOf(currentAperture) + 1) % apertureLabels.size
+                                        onPortraitBlurStrengthChanged(apertureLabels[nextIdx].first)
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = currentAperture.second,
+                                    color = Color(0xFFFFD54F),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
                     // In PRO Mode: Dedicated Pro Controls Shortcut Pill (tap opens Pro Controls Sheet)
                     if (uiState.cameraMode == CameraMode.PRO) {
                         Box(
@@ -465,7 +539,7 @@ fun CameraScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Pro Controls",
+                                    text = uiState.activeProPresetName?.let { "Pro · $it" } ?: "Pro Controls",
                                     color = if (uiState.isProControlsSheetVisible) Color.Black else Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -551,6 +625,8 @@ fun CameraScreen(
             onProcessingStrengthChanged = onProcessingStrengthChanged,
             colorStyle = uiState.colorStyle,
             onColorStyleChanged = onColorStyleChanged,
+            isZeissTStarEnabled = uiState.isZeissTStarEnabled,
+            onToggleZeissTStar = onToggleZeissTStar,
             evValue = uiState.evValue,
             onEvChanged = onEvSliderChanged,
             exposurePriority = uiState.exposurePriority,
@@ -596,7 +672,16 @@ fun CameraScreen(
             isGridVisible = uiState.isGridVisible,
             onToggleGrid = onToggleGrid,
             isLevelVisible = uiState.isLevelEnabled,
-            onToggleLevel = onToggleLevel
+            onToggleLevel = onToggleLevel,
+            activePresetId = uiState.activeProPresetId,
+            onApplyPreset = onApplyProPreset,
+            onResetPreset = onResetProPreset,
+            whiteBalanceKelvin = uiState.whiteBalanceKelvin,
+            onKelvinPresetSelected = onKelvinPresetSelected,
+            colorStyle = uiState.colorStyle,
+            onColorStyleChanged = onColorStyleChanged,
+            isZeissTStarEnabled = uiState.isZeissTStarEnabled,
+            onToggleZeissTStar = onToggleZeissTStar
         )
 
         // 8. Extended More Modes Grid Sheet
